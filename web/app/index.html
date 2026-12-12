@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>PickPak</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="../favicon.svg">
+<meta name="theme-color" content="#EEF1F4">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
-  PickPak test app (Member A's engine bench, not the final frontend).
-  Top tabs: Send parcel · Warehouse · Admin. Each opens the floating panel on the left.
+  PickPak booking app (same look as the story site in ../).
+  Top tabs: Send parcel · Warehouse · Rider · Admin. Each opens the floating panel on the left.
   Needs the engine running (start-engine.bat); open it at http://localhost:8080/ui/
   Files: index.html (layout), app.css (look), app.js (behaviour), vendor/leaflet (map library).
 -->
@@ -20,12 +21,12 @@
 
 <!-- Top bar: logo, three tabs, engine status -->
 <nav id="topbar">
-  <div class="logo">Pick<span>Pak</span></div>
+  <a class="logo" href="../" title="Back to the PickPak story"><span class="mk" aria-hidden="true"></span>PickPak</a>
   <div class="tabs" id="mainTabs">
-    <button data-tab="send">📦 Send parcel</button>
-    <button data-tab="warehouse">🏭 Warehouse</button>
-    <button data-tab="rider">🛵 Rider</button>
-    <button data-tab="admin">⚙️ Admin</button>
+    <button data-tab="send">Send parcel</button>
+    <button data-tab="warehouse">Warehouse</button>
+    <button data-tab="rider">Rider</button>
+    <button data-tab="admin">Admin</button>
   </div>
   <div class="engine" id="engineStatus" title="engine status"><span class="dot wait"></span><span id="engineText">engine…</span></div>
 </nav>
@@ -40,8 +41,8 @@
   <!-- ============ SEND PARCEL ============ -->
   <section data-panel="send">
     <div class="subtabs" id="sendTabs">
-      <button data-sub="new" class="on">📦 Send parcel</button>
-      <button data-sub="track">🛵 Track order</button>
+      <button data-sub="new" class="on">New parcel</button>
+      <button data-sub="track">Track order</button>
     </div>
 
     <div data-subpanel="new">
@@ -63,7 +64,7 @@
     <div class="acc" data-step="size">
       <button class="acc-head"><span class="num">3</span><span class="t">Parcel details</span><span class="sum" id="sumSize"></span><span class="chev">▾</span></button>
       <div class="acc-body">
-        <div class="muted small" style="margin-bottom:6px">Pick the closest type, then adjust the measurements.</div>
+        <div class="fillrow"><span class="muted small">Pick the closest type, then adjust the measurements.</span><button id="pSample" class="link small" type="button">Fill sample</button></div>
         <div class="chips" id="sendSize"></div>
         <div class="rform" style="margin-top:10px">
           <label>What's inside</label><input id="pContents" placeholder="e.g. documents, shoes, phone" maxlength="60">
@@ -87,11 +88,12 @@
     <div class="acc" data-step="contacts">
       <button class="acc-head"><span class="num">5</span><span class="t">Contacts</span><span class="sum" id="sumContacts"></span><span class="chev">▾</span></button>
       <div class="acc-body">
+        <div class="fillrow"><span class="muted small">Who the rider calls.</span><button id="cSample" class="link small" type="button">Fill sample</button></div>
         <div class="rform">
           <label>Your name</label><input id="cSenderName" placeholder="Sender's name" autocomplete="name">
-          <label>Your phone</label><input id="cSenderPhone" placeholder="03XX-XXXXXXX" inputmode="tel" autocomplete="tel">
+          <label>Your phone</label><input id="cSenderPhone" placeholder="0300-1234567" inputmode="tel" autocomplete="tel">
           <label>Receiver</label><input id="cRecvName" placeholder="Receiver's name">
-          <label>Receiver phone</label><input id="cRecvPhone" placeholder="03XX-XXXXXXX" inputmode="tel">
+          <label>Receiver phone</label><input id="cRecvPhone" placeholder="0300-1234567" inputmode="tel">
         </div>
         <div class="muted small" style="margin-top:6px">The rider calls these numbers at pickup and delivery.</div>
         <div id="cErr" class="err"></div>
@@ -221,7 +223,7 @@
     </div>
 
     <div data-subpanel="warehouses" hidden>
-      <p class="muted">Drag a 🏭 marker to move it. Click “Add” then click the map to place a new one.</p>
+      <p class="muted">Drag a warehouse marker to move it. Click “Add” then click the map to place a new one.</p>
       <div class="row"><button id="whAdd" class="ghost">＋ Add warehouse</button><button id="whReset" class="link">reset to defaults</button></div>
       <div id="whList" class="list"></div>
     </div>

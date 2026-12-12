@@ -146,33 +146,40 @@ const map = L.map("map", { zoomControl: false, preferCanvas: true, fadeAnimation
   .fitBounds([[23.6, 60.9], [37.1, 77.9]]);
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 const ESRI_ATTR = "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors";
-// The dark styles are CSS filters on Esri tiles (app.css: .tiles-vivid, .tiles-night) to make roads stand out.
+// Default: Esri's light grey canvas, which matches the story site's survey-paper look.
+// The dark styles are CSS filters on Esri tiles (app.css: .tiles-vivid, .tiles-night) and stay in the layer menu.
 const bases = {
+  "Light": L.tileLayer(ESRI + "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, attribution: ESRI_ATTR }),
+  "Streets": L.tileLayer(ESRI + "World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: ESRI_ATTR }),
+  "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }),
   "Dark (vivid roads)": L.tileLayer(ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, className: "tiles-vivid", attribution: ESRI_ATTR }),
   "Night streets": L.tileLayer(ESRI + "World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, className: "tiles-night", attribution: ESRI_ATTR }),
-  "Dark (plain)": L.tileLayer(ESRI + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, attribution: ESRI_ATTR }),
-  "Streets": L.tileLayer(ESRI + "World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors" }),
-  "OpenStreetMap": L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }),
 };
 // Behind the tiles, show each style's own ground colour: a tile still downloading then
-// looks like empty land instead of a black hole.
-// City and place names: Esri's label-only layer, drawn above the map but under routes and pins.
-// Shown on the two dark styles (Night streets, Streets and OSM already have names in the tiles).
+// looks like empty land instead of a hole.
+// City and place names: Esri's label-only layers, drawn above the map but under routes and pins.
+// Light and dark styles each get their own names layer (Streets and OSM already have names in the tiles).
 map.createPane("labels").style.zIndex = 350;
 map.getPane("labels").style.pointerEvents = "none";
-const placeNames = L.tileLayer(ESRI + "Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, pane: "labels", className: "tiles-labels", attribution: ESRI_ATTR });
-const LABELLED = ["Dark (vivid roads)", "Dark (plain)"];
+const NAME_LAYERS = {
+  light: L.tileLayer(ESRI + "Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, pane: "labels", attribution: ESRI_ATTR }),
+  dark: L.tileLayer(ESRI + "Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, maxNativeZoom: 16, pane: "labels", className: "tiles-labels", attribution: ESRI_ATTR }),
+};
+const placeNames = L.layerGroup();
+const LABELLED = { "Light": "light", "Dark (vivid roads)": "dark" };
 let showNames = load("placeNames", true), syncingNames = false;
 const syncNames = base => {
   syncingNames = true;  // the app hiding names for a style that has its own is not the user turning them off
-  if (showNames && LABELLED.includes(base)) placeNames.addTo(map); else map.removeLayer(placeNames);
+  placeNames.clearLayers();
+  if (LABELLED[base]) placeNames.addLayer(NAME_LAYERS[LABELLED[base]]);
+  if (showNames && LABELLED[base]) placeNames.addTo(map); else map.removeLayer(placeNames);
   syncingNames = false;
 };
-const GROUND = { "Dark (vivid roads)": "#171e26", "Night streets": "#070707", "Dark (plain)": "#262626", "Streets": "#ece8dd", "OpenStreetMap": "#f2efe9" };
-const setGround = name => { map.getContainer().style.background = GROUND[name] || "#171e26"; };
-let baseName = bases[load("basemap", null)] ? load("basemap", null) : "Dark (vivid roads)";
+const GROUND = { "Light": "#E8E8E8", "Streets": "#ece8dd", "OpenStreetMap": "#f2efe9", "Dark (vivid roads)": "#171e26", "Night streets": "#070707" };
+const setGround = name => { map.getContainer().style.background = GROUND[name] || "#E8E8E8"; };
+let baseName = bases[load("basemap2", null)] ? load("basemap2", null) : "Light";
 bases[baseName].addTo(map); setGround(baseName); syncNames(baseName);
-map.on("baselayerchange", e => { baseName = e.name; save("basemap", e.name); setGround(e.name); syncNames(e.name); });
+map.on("baselayerchange", e => { baseName = e.name; save("basemap2", e.name); setGround(e.name); syncNames(e.name); });
 L.control.layers(bases, { "City names": placeNames }, { position: "bottomright" }).addTo(map);
 map.on("overlayadd overlayremove", e => { if (e.layer === placeNames && !syncingNames) { showNames = e.type === "overlayadd"; save("placeNames", showNames); } });
 
@@ -264,10 +271,10 @@ function animateRoute(r, layer, pins, seconds, keep) {
   if (!keep) layer.clearLayers();
   const fwd = decodeWave(r.wave), back = decodeWave(r.wave_backward), sets = [];
   if (fwd) sets.push({ pts: fwd, n: fwd.length / 2, upto: 0, trail: css("--settled"), head: css("--frontier") });
-  if (back) sets.push({ pts: back, n: back.length / 2, upto: 0, trail: "#9d4edd", head: css("--end") });
+  if (back) sets.push({ pts: back, n: back.length / 2, upto: 0, trail: "#6A4FC8", head: css("--end") });
   const drawPath = () => {
     if (!r.path) return;
-    const c = r.path.coords, dash = { color: "#8A97B1", weight: 2, dashArray: "4 6" };
+    const c = r.path.coords, dash = { color: "#5C677D", weight: 2, dashArray: "4 6" };
     if (pins && pins.from) L.polyline([pins.from, c[0]], dash).addTo(layer);
     if (pins && pins.to) L.polyline([c[c.length - 1], pins.to], dash).addTo(layer);
     L.polyline(c, { color: css("--path"), weight: 9, opacity: 0.25 }).addTo(layer);
@@ -297,7 +304,7 @@ function renderWarehouseMarkers(editable) {
   layers.wh.clearLayers();
   for (const w of warehouses) {
     const m = L.marker([w.lat, w.lon], { draggable: !!editable,
-      icon: L.divIcon({ html: '<div class="wh-icon">🏭</div>', className: "", iconSize: [24, 24], iconAnchor: [12, 12] }) })
+      icon: L.divIcon({ html: '<div class="wh-icon" title="warehouse"></div>', className: "", iconSize: [24, 24], iconAnchor: [12, 12] }) })
       .bindTooltip(w.name, { direction: "top" }).addTo(layers.wh);
     m.on("dragend", () => { const p = m.getLatLng(); w.lat = p.lat; w.lon = p.lng; saveAll(); renderWarehouseList(); });
   }
@@ -424,7 +431,7 @@ const readParcel = () => ({ contents: $("pContents").value.trim().replace(/\s+/g
   kg: +$("pKg").value, fragile: $("pFragile").checked });
 function parcelErr() {
   const p = readParcel();
-  if (p.contents.length < 2) return "Say what's inside (it helps the rider handle it).";
+  if (!p.contents) return "Say what's inside (it helps the rider handle it).";
   if (![p.l, p.w, p.h].every(x => x > 0 && x <= 300) || !(p.kg > 0)) return "Enter the size in cm and the weight in kg.";
   if (!classify(p)) return "Too big for a rider: the limit is 120 cm on the longest side and 30 kg (billable).";
   return "";
@@ -480,6 +487,32 @@ function renderSlots() {
 }
 
 // ---- Booking steps: one open at a time, a finished step folds up with a summary ----
+// "Fill sample" buttons: realistic made-up details for demos (each press picks another one).
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+const SAMPLE_PARCELS = [
+  { contents: "Documents", l: 35, w: 25, h: 2, kg: 0.3 }, { contents: "Shoes", l: 30, w: 20, h: 12, kg: 1.2 },
+  { contents: "Mobile phone", l: 20, w: 12, h: 8, kg: 0.6, fragile: true }, { contents: "Books", l: 35, w: 25, h: 20, kg: 6 },
+  { contents: "Clothes", l: 40, w: 30, h: 10, kg: 1.5 }, { contents: "Kitchen set", l: 50, w: 40, h: 35, kg: 9, fragile: true },
+  { contents: "Laptop", l: 45, w: 35, h: 10, kg: 3, fragile: true }, { contents: "Dry fruit box", l: 30, w: 25, h: 15, kg: 2.5 },
+];
+const SAMPLE_NAMES = ["Ahmed Khan", "Ayesha Siddiqui", "Bilal Hussain", "Fatima Noor", "Hamza Qureshi", "Sana Malik", "Usman Tariq",
+  "Zainab Abbasi", "Imran Shah", "Hira Javed", "Faisal Iqbal", "Mehwish Raza"];
+const samplePhone = () => "03" + Math.floor(Math.random() * 5) + Math.floor(Math.random() * 10) + "-" + Math.floor(1000000 + Math.random() * 9000000);
+function fillSampleParcel() {
+  const p = pickOne(SAMPLE_PARCELS);
+  $("pContents").value = p.contents; $("pL").value = p.l; $("pW").value = p.w; $("pH").value = p.h; $("pKg").value = p.kg;
+  $("pFragile").checked = !!p.fragile; $("pErr").textContent = "";
+  renderParcel(); renderQuote();
+}
+function fillSampleContacts() {
+  const a = pickOne(SAMPLE_NAMES); let b = pickOne(SAMPLE_NAMES); while (b === a) b = pickOne(SAMPLE_NAMES);
+  $("cSenderName").value = a; $("cSenderPhone").value = samplePhone();
+  $("cRecvName").value = b; $("cRecvPhone").value = samplePhone();
+  $("cErr").textContent = "";
+  renderSteps(); renderQuote();
+}
+$("pSample").onclick = fillSampleParcel;
+$("cSample").onclick = fillSampleContacts;
 const STEPS = ["from", "to", "size", "time", "contacts"];
 const STEP_NAMES = { from: "pickup", to: "destination", size: "parcel details", time: "pickup time", contacts: "contacts" };
 let openStepName = "from";
@@ -487,11 +520,11 @@ const phoneDigits = v => String(v || "").replace(/\D/g, "");
 const fmtPhone = d => d.slice(0, 4) + "-" + d.slice(4);
 const readContacts = () => ({ sender: { name: $("cSenderName").value.trim(), phone: phoneDigits($("cSenderPhone").value) },
   receiver: { name: $("cRecvName").value.trim(), phone: phoneDigits($("cRecvPhone").value) } });
+// Only checks that each box is filled in: any phone number format is accepted.
 function contactErr() {
-  const c = readContacts(), ok = d => /^03\d{9}$/.test(d);
-  return c.sender.name.length < 2 ? "Enter your name." : !ok(c.sender.phone) ? "Your phone must be a mobile number: 03XX-XXXXXXX."
-    : c.receiver.name.length < 2 ? "Enter the receiver's name." : !ok(c.receiver.phone) ? "Receiver's phone must be a mobile number: 03XX-XXXXXXX."
-    : c.sender.phone === c.receiver.phone ? "Sender and receiver numbers are the same." : "";
+  const c = readContacts();
+  return !c.sender.name ? "Enter your name." : !c.sender.phone ? "Enter your phone number."
+    : !c.receiver.name ? "Enter the receiver's name." : !c.receiver.phone ? "Enter the receiver's phone number." : "";
 }
 const stepDone = { from: () => !!send.from, to: () => !!send.to, size: () => send.sizeChosen && !parcelErr(), time: () => send.slot !== null, contacts: () => !contactErr() };
 function renderSteps() {
@@ -648,7 +681,7 @@ function showParcel(id) {
     focusLayer.clearLayers();
     pin(from, css("--start")).bindTooltip(`${o.id} pickup`, { permanent: true, direction: "top" }).addTo(focusLayer);
     pin(to, css("--end")).bindTooltip(`${o.id} drop-off`, { permanent: true, direction: "top" }).addTo(focusLayer);
-    L.polyline([from, to], { color: "#8A97B1", weight: 2, dashArray: "4 8" }).addTo(focusLayer);
+    L.polyline([from, to], { color: "#5C677D", weight: 2, dashArray: "4 8" }).addTo(focusLayer);
     fit([from, to]);
   };
 }
@@ -750,7 +783,7 @@ function wireLoad(listId, boxId) {
 // stops[i].pin = the clicked spot; r.points[i+1] = where the rider stops on the road.
 function drawRound(r, stops, color, drop) {
   const who = drop ? "receiver" : "sender";
-  const dash = { color: "#8A97B1", weight: 2, dashArray: "4 6" };
+  const dash = { color: "#5C677D", weight: 2, dashArray: "4 6" };
   r.points.slice(1).forEach((p, i) => L.polyline([stops[i].pin, [p.lat, p.lon]], dash).addTo(layers.plan));
   for (const leg of r.legs) {
     L.polyline(leg.coords, { color, weight: 9, opacity: 0.2 }).addTo(layers.plan);
@@ -1397,9 +1430,9 @@ function renderTrack() {
   if (!R) { fit([[o.from.lat, o.from.lon], [o.to.lat, o.to.lon]]); return; }
   track.roundId = R.id;
   const color = css(R.kind === "pickup" ? "--path" : "--end");
-  for (const l of R.legs) L.polyline(l.c, { color: "#8A97B1", weight: 3, opacity: 0.35 }).addTo(layers.live);
+  for (const l of R.legs) L.polyline(l.c, { color: "#5C677D", weight: 3, opacity: 0.35 }).addTo(layers.live);
   const k = R.stops.indexOf(o.id);
-  L.polyline([mine, R.legs[k].c.at(-1)], { color: "#8A97B1", weight: 2, dashArray: "4 6" }).addTo(layers.live);
+  L.polyline([mine, R.legs[k].c.at(-1)], { color: "#5C677D", weight: 2, dashArray: "4 6" }).addTo(layers.live);
   L.marker(R.legs[k].c.at(-1), { icon: numIcon("📍", R.kind === "delivery") }).bindTooltip("your stop", { permanent: true, direction: "top" }).addTo(layers.live);
   track.remain = L.polyline([], { color, weight: 5 }).addTo(layers.live);
   track.marker = L.marker(mine, { icon: riderIcon(R), zIndexOffset: 1000 }).bindTooltip(R.rider.name).addTo(layers.live);
@@ -1828,7 +1861,7 @@ function tickRider() {
     const eta = document.querySelector(`[data-seta="${k}"]`);
     if (eta) eta.textContent = st === "done" ? "done" : `${hm(realTimeAt(R, T[k].arr))}${st === "here" ? " (now)" : ""}`;
     const line = rdrMap.legs[k];
-    if (line) line.setStyle(st === "done" || st === "here" ? { color: "#64748B", opacity: 0.5 } : { color: css(R.kind === "pickup" ? "--path" : "--end"), opacity: 1 });
+    if (line) line.setStyle(st === "done" || st === "here" ? { color: "#8B95A7", opacity: 0.5 } : { color: css(R.kind === "pickup" ? "--path" : "--end"), opacity: 1 });
   }
   const o = k => orders.find(x => x.id === R.stops[k]), name = k => o(k) ? contactOf(o(k), R.kind).name : R.stops[k];
   let now, sub = "";
@@ -1970,7 +2003,7 @@ function closeRoadAt(p) {
   while (k + 1 < P.edge_starts.length && P.edge_starts[k + 1] <= best) k++;
   const edgeId = P.edges[k];
   if (closedRoads.has(edgeId)) return;
-  closedRoads.set(edgeId, L.marker(P.coords[P.edge_starts[k]], { icon: L.divIcon({ html: '<b style="color:#EF4444;font-size:20px">✕</b>', className: "", iconSize: [20, 20], iconAnchor: [10, 10] }) }).addTo(layers.closed));
+  closedRoads.set(edgeId, L.marker(P.coords[P.edge_starts[k]], { icon: L.divIcon({ html: '<b style="color:#D92D20;font-size:20px;text-shadow:0 0 3px #fff">✕</b>', className: "", iconSize: [20, 20], iconAnchor: [10, 10] }) }).addTo(layers.closed));
   $("rClosed").textContent = closedRoads.size;
   runRoute();
 }
@@ -2011,11 +2044,11 @@ async function loadLab() {
     if (seen.has(key)) continue;
     seen.add(key);
     const a = lab.nodes[e.from], b = lab.nodes[e.to];
-    L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#2A3550", weight: 2 }).addTo(layers.lab)
+    L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: "#AEB8C6", weight: 2 }).addTo(layers.lab)
       .bindTooltip(`${a.name} – ${b.name}: ${(e.length_m / 1000).toFixed(0)} km, ${(e.time_s / 3600).toFixed(1)} h`, { sticky: true });
   }
   for (const n of lab.nodes) {
-    nodeMk[n.id] = L.circleMarker([n.lat, n.lon], { radius: 7, color: "#000", weight: 1, fillColor: "#55607a", fillOpacity: 1 })
+    nodeMk[n.id] = L.circleMarker([n.lat, n.lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#8B95A7", fillOpacity: 1 })
       .addTo(layers.lab).bindTooltip(n.name, { permanent: true, direction: "right", opacity: 0.85 });
   }
   const opts = lab.nodes.map(n => `<option value="${n.id}">${n.name}</option>`).join("");
@@ -2073,14 +2106,14 @@ function gotoEvent(i) {
   const frontier = new Set([...lastHeap.f, ...lastHeap.b, ...lastHeap[""]].map(x => x[0]));
   for (const id of inQueue.keys()) if (!settledBy.has(id)) frontier.add(id);
   nodeMk.forEach((mk, id) => {
-    let c = "#55607a";
+    let c = "#8B95A7";
     if (frontier.has(id)) c = css("--frontier");
-    if (settledBy.has(id)) c = settledBy.get(id) === "b" ? "#9d4edd" : css("--settled");
-    if (id === current) c = "#ffffff";
+    if (settledBy.has(id)) c = settledBy.get(id) === "b" ? "#6A4FC8" : css("--settled");
+    if (id === current) c = "#16224A";
     mk.setStyle({ fillColor: c, radius: id === current ? 10 : 7 });
   });
   if (labFlash) { labFlash.remove(); labFlash = null; }
-  if (relax) { const a = lab.nodes[relax.from], b = lab.nodes[relax.to]; labFlash = L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: relax.improved ? css("--path") : "#8A97B1", weight: 5 }).addTo(layers.lab); }
+  if (relax) { const a = lab.nodes[relax.from], b = lab.nodes[relax.to]; labFlash = L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: relax.improved ? css("--path") : "#5C677D", weight: 5 }).addTo(layers.lab); }
   if (labPath) { labPath.remove(); labPath = null; }
   if (path) labPath = L.polyline(path.map(id => [lab.nodes[id].lat, lab.nodes[id].lon]), { color: css("--path"), weight: 5 }).addTo(layers.lab);
   document.querySelectorAll("#pseudo div").forEach(d => d.classList.toggle("hl", +d.dataset.n === line));
