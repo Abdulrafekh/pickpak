@@ -1,0 +1,22 @@
+{
+  "name": "pk-major",
+  "description": "Motorways, trunk, primary and secondary roads of Pakistan",
+  "nodes": 55176,
+  "edges": 97025,
+  "shape_points": 1407393,
+  "source": "pakistan-latest.osm.pbf",
+  "source_bytes": 158400002,
+  "built_at": "2026-12-01T03:48:02+00:00",
+  "road_km": 119509.0,
+  "edges_by_class": {
+    "motorway": 4988,
+    "trunk": 26581,
+    "primary": 29532,
+    "secondary": 35924,
+    "tertiary": 0,
+    "unclassified": 0,
+    "residential": 0,
+    "living_street": 0
+  },
+  "attribution": "Map data (c) OpenStreetMap contributors, ODbL"
+}

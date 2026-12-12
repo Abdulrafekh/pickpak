@@ -1,6 +1,22 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "ignoreCommand": "[ -n \"$VERCEL_GIT_PREVIOUS_SHA\" ] && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- .",
+  "functions": {
+    "api/engine.js": {
+      "includeFiles": "api/_engine/**",
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/:p(health|meta|snap|route|rider|pseudocode)",
+      "destination": "/api/engine?p=:p"
+    },
+    {
+      "source": "/lab/graph",
+      "destination": "/api/engine?p=lab/graph"
+    }
+  ],
   "headers": [
     {
       "source": "/vendor/(.*)",
