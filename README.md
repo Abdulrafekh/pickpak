@@ -141,28 +141,46 @@ Map data © OpenStreetMap contributors, available under the Open Database Licens
 
 ## Working together (GitHub + Vercel)
 
-The website in `web/` is live on Vercel and redeploys by itself whenever someone pushes to `main`.
-Only changed files are sent: Git uploads just the edits, and Vercel skips the deploy entirely
-when a push doesn't touch `web/` (see `web/vercel.json`).
+Repo: https://github.com/Abdulrafekh/pickpak · branch `master`.
+The website in `web/` is hosted on Vercel and updates by itself about 30 seconds after
+anyone pushes to `master`. Only changed files are sent: Git uploads just the edits, and
+Vercel skips the deploy entirely when a push doesn't touch `web/` (see `web/vercel.json`).
 
-**First time on your computer**
-1. Install [GitHub Desktop](https://desktop.github.com) and sign in.
-2. File → Clone repository → pick `pickpak`.
-3. To run the live engine, also download `pakistan-latest.osm.pbf` and double-click `build-data.bat` once
-   (the map files are too big for GitHub, so each person builds them locally).
+### How the pieces fit
+```
+your laptop  --push-->  GitHub (the shared copy)  --auto deploy-->  Vercel (the live website)
+your laptop  <--fetch + merge--  GitHub          (get everyone else's changes)
+```
+- **Commit** = save a snapshot on your own laptop.
+- **Push** = upload your snapshots to GitHub.
+- **Fetch + Merge** = download everyone else's snapshots and combine them with yours.
 
-**Making a change**
-1. Pull first (Fetch origin → Pull) so you start from everyone's latest work.
-2. Edit files. To preview the website without the engine: open `web/` with VS Code's Live Server,
-   or run `python -m http.server 8000` inside `web/` and open http://localhost:8000.
-   With the engine: run `start-engine.bat` and open http://localhost:8080/ui/.
-3. In GitHub Desktop write a short summary of what you changed → Commit to main → Push origin.
-4. About 30 seconds later the Vercel site shows your change.
+### One-time setup (each person)
+1. Accept the collaborator invite from GitHub (check your email or github.com/notifications).
+2. Install Git for Windows (git-scm.com). It includes **Git GUI**.
+3. Git GUI → **Clone Existing Repository**
+   - Source: `https://github.com/Abdulrafekh/pickpak.git`
+   - Target: an empty folder name, e.g. `D:/pickpak`
+4. Edit → Options → **Global**: your name, and your GitHub email
+   (or your private one from github.com/settings/emails, like `12345+name@users.noreply.github.com`).
+5. Optional, for the live engine: put `pakistan-latest.osm.pbf` in the folder and double-click
+   `build-data.bat` once. The map files are too big for GitHub, so everyone builds their own.
 
-**Who owns what** (to avoid editing the same file at the same time)
+### Every time you work
+1. **Get the latest first:** Remote → Fetch from → origin, then Merge → Local Merge → `origin/master`.
+2. Edit files. Preview the site: run `python -m http.server 8000` inside `web/` and open
+   http://localhost:8000 (or `start-engine.bat` → http://localhost:8080/ui/ for the live engine).
+3. Git GUI → **Rescan** → **Stage Changed** → write what you changed → **Commit** → **Push**.
+4. If Push is rejected, someone pushed before you: do step 1 again, then Push.
+
+### Avoiding clashes
+Git merges changes to different files, or different parts of a file, automatically. It only stops
+("conflict") when two people change the same lines. So each person owns an area:
 - `web/index.html`, `web/site.css`, `web/site.js`: the story site
 - `web/app/`: the booking app (Send parcel, Warehouse, Rider, Admin)
 - `engine/`: the C++ routing engine
+
+Tell the group before editing someone else's area, and push small changes often.
 
 On the shared website the engine is offline, so the story site shows recorded results and the
 booking app asks you to run the engine locally.
