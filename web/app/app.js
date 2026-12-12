@@ -55,6 +55,8 @@ const tipOpts = { className: "ptip", direction: "auto", offset: [12, 0] };  // b
 
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const IS_HOSTED = location.protocol.startsWith("http") && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const NO_ENGINE_MSG = "This is the online preview, so there's no routing engine here. To book, route and track parcels, run start-engine.bat on your computer and open http://localhost:8080/ui/app/.";
 const engineBase = () => (location.protocol.startsWith("http") ? location.origin : "http://localhost:8080");
 const localDate = d => d.toLocaleDateString("en-CA");  // YYYY-MM-DD in local time
 const hhmm = mins => `${String(Math.floor(mins / 60) % 24).padStart(2, "0")}:${String(Math.round(mins % 60)).padStart(2, "0")}`;
@@ -65,7 +67,10 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 
 async function api(path, body) {
   const opt = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
-  const res = await fetch(engineBase() + path, opt);
+  let res;
+  try { res = await fetch(engineBase() + path, opt); }
+  catch (e) { throw new Error(IS_HOSTED ? NO_ENGINE_MSG : "Can't reach the engine. Start it with start-engine.bat, then try again."); }
+  if (IS_HOSTED && !res.ok) throw new Error(NO_ENGINE_MSG);
   let data = null;
   try { data = await res.json(); } catch (e) { /* not JSON: handled below */ }
   if (res.status === 404 && !data)
@@ -359,7 +364,7 @@ async function checkEngine() {
     dot.className = "dot bad";
     $("engineText").textContent = "engine offline: run start-engine.bat";
     // On the shared website there is no engine: say how to get the live version instead of failing quietly.
-    if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !$("hostedNote")) {
+    if (IS_HOSTED && !$("hostedNote")) {
       const n = document.createElement("div");
       n.id = "hostedNote";
       n.innerHTML = `<b>This app needs the PickPak engine.</b> The routing engine is a C++ server that runs on your own computer. Get the project, run <code>start-engine.bat</code>, then open <code>http://localhost:8080/ui/app/</code>. <button type="button">OK</button>`;
