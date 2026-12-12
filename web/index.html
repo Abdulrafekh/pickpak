@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PickPak: doorstep courier on Pakistan's road graph</title>
+  <meta name="description" content="PickPak collects parcels from your door and delivers them anywhere in Pakistan. See the graph algorithms behind it run on the real road map.">
+  <meta name="page-type" content="software">
+  <meta name="theme-color" content="#EEF1F4">
+  <link rel="preload" href="vendor/fonts/overpass.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#problem">Skip to the story</a>
+
+  <header class="nav" id="nav">
+    <a class="wordmark" href="#top" aria-label="PickPak, back to top"><span class="pin" aria-hidden="true"></span>PickPak</a>
+    <nav aria-label="Sections">
+      <a href="#problem">The problem</a>
+      <a href="#graph">The graph</a>
+      <a href="#road">Which road</a>
+      <a href="#order">Which order</a>
+      <a href="#rider">Which rider</a>
+    </nav>
+    <span class="engine" id="engineState" title="Where the results come from">Connecting to the engine</span>
+    <a class="btn small" href="app/">Open the app</a>
+  </header>
+
+  <main id="top">
+    <!-- 1. Hero: the real search across Pakistan -->
+    <section class="hero" id="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <h1 id="heroTitle"><span class="line" data-enter>A parcel from <span id="heroFrom">Islamabad</span> to <span id="heroTo">Karachi</span>.</span>
+          <span class="line quiet" data-enter><span id="heroSettled">0</span> road junctions checked in <span id="heroMs">0</span> ms.</span></h1>
+        <p class="lede" data-enter>PickPak collects parcels from your door and delivers them anywhere in Pakistan. Every decision underneath, from the road a truck takes to the order a rider visits houses, is a graph algorithm. This page runs them on the real road map.</p>
+        <div class="actions" data-enter>
+          <button class="btn primary" id="heroRun" type="button">Watch the search again</button>
+          <a class="btn ghost" href="app/">Book a pickup</a>
+        </div>
+        <form class="pickcities" id="heroForm" data-enter aria-label="Choose another route">
+          <label>From <select id="heroFromSel"></select></label>
+          <label>To <select id="heroToSel"></select></label>
+        </form>
+      </div>
+      <div class="hero-map">
+        <canvas id="heroCanvas" aria-label="Map of Pakistan's main roads. A Dijkstra search spreads out from the start city until it reaches the destination, then the fastest route is drawn."></canvas>
+        <dl class="stats" id="heroStats">
+          <div><dt>Distance</dt><dd><span id="hsKm">0</span> km</dd></div>
+          <div><dt>Driving time</dt><dd id="hsTime">14 h 29 min</dd></div>
+          <div><dt>Junctions in the map</dt><dd id="hsNodes">55,176</dd></div>
+          <div><dt>Heap operations</dt><dd id="hsHeap">106,053</dd></div>
+        </dl>
+        <div class="legend" aria-hidden="true"><span class="k searching"></span>Searched junctions <span class="k found"></span>Fastest route</div>
+      </div>
+    </section>
+
+    <!-- 2. The problem -->
+    <section class="problem" id="problem" aria-labelledby="problemTitle">
+      <div class="col-text">
+        <h2 id="problemTitle">Most couriers make you come to them.</h2>
+        <p>To send a parcel today you usually find a branch, carry the box there, and wait in a queue. PickPak sends a rider to your door in a time slot you choose, moves the parcel between city warehouses by truck, and has another rider deliver it to the receiver.</p>
+        <p>Doing that for thousands of parcels means answering three questions, thousands of times a day, fast.</p>
+      </div>
+      <ol class="questions">
+        <li><a href="#road"><strong>Which road?</strong><span>The fastest route between any two points: Dijkstra, A*, BFS and bidirectional search on a graph with a heap.</span></a></li>
+        <li><a href="#order"><strong>Which order?</strong><span>The best order to visit every stop in a rider's round: the travelling salesman problem, solved with nearest neighbour, 2-opt and Held–Karp.</span></a></li>
+        <li><a href="#rider"><strong>Which rider?</strong><span>Who can carry the load, and what happens when nobody answers the door: capacity checks and a retry queue.</span></a></li>
+      </ol>
+    </section>
+
+    <!-- 3. The graph -->
+    <section class="graph" id="graph" aria-labelledby="graphTitle">
+      <div class="col-text">
+        <h2 id="graphTitle">Pakistan, stored as a graph.</h2>
+        <p>Every junction is a vertex and every stretch of road between two junctions is an edge, weighted by its length and driving time. Point at a city to see its roads.</p>
+        <p class="note" id="graphNote">A full grid of every junction against every other would need <strong id="matrixCells">about 4 trillion cells</strong>. PickPak keeps each junction's roads in one slice of two flat arrays instead, so the whole country fits in <strong>under 400 MB</strong> and a junction's neighbours are found in one step.</p>
+      </div>
+      <div class="graph-stage">
+        <canvas id="graphCanvas" aria-label="The 36 cities of the demo graph joined by their roads. Pointing at a city highlights its neighbours."></canvas>
+        <div class="csr" id="csr" aria-live="polite">
+          <div class="csr-head"><strong id="csrCity">Kohat</strong> <span id="csrSummary">has 3 roads: offsets[2] to offsets[3]</span></div>
+          <div class="csr-row"><span class="csr-name">offsets</span><div class="cells" id="csrOffsets"></div></div>
+          <div class="csr-row"><span class="csr-name">targets</span><div class="cells" id="csrTargets"></div></div>
+          <ul class="csr-list" id="csrList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Which road: the race -->
+    <section class="road" id="road" aria-labelledby="roadTitle">
+      <div class="section-head">
+        <h2 id="roadTitle">Which road? Four searches, one map.</h2>
+        <p>The same trip, searched four ways. Each map fills in as its algorithm explores, at the speed of its own work: the fewer junctions it has to check, the sooner it finishes.</p>
+        <form class="race-controls" id="raceForm" aria-label="Race settings">
+          <label>From <select id="raceFrom"></select></label>
+          <label>To <select id="raceTo"></select></label>
+          <button class="btn primary" type="submit" id="raceGo">Start the race</button>
+        </form>
+      </div>
+      <div class="lanes" id="lanes"></div>
+    </section>
+
+    <!-- 5. Which order: the round game -->
+    <section class="order" id="order" aria-labelledby="orderTitle">
+      <div class="col-text">
+        <h2 id="orderTitle">Which order? Plan a rider's round.</h2>
+        <p>A rider leaves the Islamabad warehouse, picks up eight parcels and comes back. Tap the stops in the order you'd drive them. Then see how three algorithms do on the same real travel times.</p>
+        <div class="score" id="tspScore" aria-live="polite">
+          <div class="you"><span class="num" id="tspYou">0 of 8</span><span class="lbl">Your round</span></div>
+        </div>
+        <div class="bars" id="tspBars" hidden></div>
+        <div class="actions">
+          <button class="btn primary" id="tspWatch" type="button">Watch the algorithms</button>
+          <button class="btn ghost" id="tspReset" type="button">Start again</button>
+        </div>
+        <p class="small" id="tspExplain">Eight stops can be visited in 40,320 different orders. Held–Karp finds the best one exactly by remembering the best path through every subset of stops: 8² × 2⁸ steps instead of trying all 40,320.</p>
+      </div>
+      <div class="order-stage">
+        <ol class="phases" id="tspPhases" aria-label="Algorithms">
+          <li data-ph="0">Nearest neighbour</li><li data-ph="1">2-opt</li><li data-ph="2">Held–Karp</li>
+        </ol>
+        <canvas id="tspCanvas" aria-label="Map of Islamabad with the warehouse and eight numbered stops. Tap the stops to plan your round."></canvas>
+        <div class="player">
+          <p class="tsp-step" id="tspStep" aria-live="polite"></p>
+          <div class="player-ctl">
+            <button class="btn ghost small" id="tspPrev" type="button" aria-label="Previous step">Back</button>
+            <span class="pos" id="tspPos"></span>
+            <button class="btn ghost small" id="tspNext" type="button" aria-label="Next step">Next step</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Which rider: vehicle fitting and the retry queue -->
+    <section class="rider" id="rider" aria-labelledby="riderTitle">
+      <div class="section-head">
+        <h2 id="riderTitle">Which rider? The one who can carry it.</h2>
+        <p>Before a round goes out, PickPak checks the whole load against each vehicle's limits and picks the smallest one that fits. When a stop fails, the parcel doesn't get lost at the back of the line.</p>
+      </div>
+      <div class="rider-grid">
+        <div class="panel" aria-labelledby="fitTitle">
+          <h3 id="fitTitle">Who can carry this round?</h3>
+          <p class="small">Tap parcels to add them to the round or take them out.</p>
+          <div class="parcels" id="fitParcels" role="group" aria-label="Parcels"></div>
+          <div class="loadline" id="fitLoad" aria-live="polite"></div>
+          <div class="vehicles" id="fitVehicles"></div>
+        </div>
+        <div class="panel" aria-labelledby="qTitle">
+          <h3 id="qTitle">When nobody answers the door</h3>
+          <p class="small">Retries jump the queue: a priority queue ordered by attempts, then by arrival. After three failed tries the parcel goes back to its sender.</p>
+          <div class="qzone"><span class="qlabel">Waiting at the warehouse, front first</span><div class="queue" id="qWait"></div></div>
+          <div class="qzone"><span class="qlabel">On the rider's round</span><div class="queue bike" id="qBike"></div></div>
+          <div class="qbins">
+            <div class="qzone"><span class="qlabel">Delivered</span><div class="queue done" id="qDone"></div></div>
+            <div class="qzone"><span class="qlabel">Back to sender</span><div class="queue back" id="qBack"></div></div>
+          </div>
+          <p class="tsp-step" id="qStep" aria-live="polite"></p>
+          <div class="actions">
+            <button class="btn primary" id="qRun" type="button">Run a round</button>
+            <button class="btn ghost" id="qReset" type="button">Start again</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Try it -->
+    <section class="try" id="try" aria-labelledby="tryTitle">
+      <h2 id="tryTitle">Send a parcel through it.</h2>
+      <p>Book a pickup, plan the rider's round, send the truck, and follow your parcel to the receiver's door.</p>
+      <a class="btn primary" href="app/">Open the PickPak app</a>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>PickPak is a Data Structures and Algorithms (Lab) project at Bahria University, Islamabad, by Abdulrafe, Ali Akbar and Waleed Nawaz.</p>
+    <p>Map data © OpenStreetMap contributors, ODbL. Results come from the PickPak C++ engine.</p>
+  </footer>
+
+  <script src="vendor/gsap/gsap.min.js"></script>
+  <script src="vendor/gsap/ScrollTrigger.min.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>

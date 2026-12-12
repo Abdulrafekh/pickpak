@@ -1,0 +1,26 @@
+# Big map files: never commit. Each person builds them once with build-data.bat
+data/raw/
+data/out/
+*.osm.pbf
+data/test/out/
+
+# Builds and local tools
+engine/build/
+engine/bin/*-new.exe
+build/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.vercel/
+
+# Local-only files
+deleted/
+pickpak-skills.zip
+.claude/
+*-log.txt
+# Proposals and reports stay off the public repo
+*.docx
+~$*.docx

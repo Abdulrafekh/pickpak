@@ -1,0 +1,19 @@
+# docker compose up engine            -> engine on http://localhost:8080
+# docker compose run --rm pipeline    -> rebuild data/out from data/raw/pakistan-latest.osm.pbf
+services:
+  engine:
+    build: ./engine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data/out:/app/data/out:ro
+    environment:
+      DATASET: ${DATASET:-pk-major}
+      LAB_DATASET: pk-cities
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+
+  pipeline:
+    build: ./data
+    volumes:
+      - ./:/work
+    profiles: ["tools"]

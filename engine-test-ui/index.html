@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PickPak</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  PickPak test app (Member A's engine bench, not the final frontend).
+  Top tabs: Send parcel · Warehouse · Admin. Each opens the floating panel on the left.
+  Needs the engine running (start-engine.bat); open it at http://localhost:8080/ui/
+  Files: index.html (layout), app.css (look), app.js (behaviour), vendor/leaflet (map library).
+-->
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="app.css">
+<script src="vendor/leaflet/leaflet.js"></script>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- Top bar: logo, three tabs, engine status -->
+<nav id="topbar">
+  <div class="logo">Pick<span>Pak</span></div>
+  <div class="tabs" id="mainTabs">
+    <button data-tab="send">📦 Send parcel</button>
+    <button data-tab="warehouse">🏭 Warehouse</button>
+    <button data-tab="rider">🛵 Rider</button>
+    <button data-tab="admin">⚙️ Admin</button>
+  </div>
+  <div class="engine" id="engineStatus" title="engine status"><span class="dot wait"></span><span id="engineText">engine…</span></div>
+</nav>
+
+<!-- Map hint (e.g. "Click the exact pickup spot in Kohat") -->
+<div id="hint" hidden></div>
+
+<!-- Floating left panel -->
+<aside id="panel" hidden>
+  <header><h2 id="panelTitle"></h2><div class="hbtns"><button id="ridersBtn" class="ghost" hidden title="manage this warehouse's riders">🛵 Riders</button><button id="panelClose" title="close">✕</button></div></header>
+
+  <!-- ============ SEND PARCEL ============ -->
+  <section data-panel="send">
+    <div class="subtabs" id="sendTabs">
+      <button data-sub="new" class="on">📦 Send parcel</button>
+      <button data-sub="track">🛵 Track order</button>
+    </div>
+
+    <div data-subpanel="new">
+    <!-- Booking steps: one open at a time; a finished step folds up and shows a summary -->
+    <div class="acc" data-step="from">
+      <button class="acc-head"><span class="num">1</span><span class="t">Pickup</span><span class="sum" id="sumFrom"></span><span class="chev">▾</span></button>
+      <div class="acc-body">
+        <select id="sendFromCity"></select>
+        <div class="pinrow"><button id="sendFromPin" class="ghost">📍 Place pickup pin</button><span id="sendFromInfo" class="muted">choose a city first</span></div>
+      </div>
+    </div>
+    <div class="acc" data-step="to">
+      <button class="acc-head"><span class="num">2</span><span class="t">Destination</span><span class="sum" id="sumTo"></span><span class="chev">▾</span></button>
+      <div class="acc-body">
+        <select id="sendToCity"></select>
+        <div class="pinrow"><button id="sendToPin" class="ghost">🏠 Place drop-off pin</button><span id="sendToInfo" class="muted">choose a city first</span></div>
+      </div>
+    </div>
+    <div class="acc" data-step="size">
+      <button class="acc-head"><span class="num">3</span><span class="t">Parcel details</span><span class="sum" id="sumSize"></span><span class="chev">▾</span></button>
+      <div class="acc-body">
+        <div class="muted small" style="margin-bottom:6px">Pick the closest type, then adjust the measurements.</div>
+        <div class="chips" id="sendSize"></div>
+        <div class="rform" style="margin-top:10px">
+          <label>What's inside</label><input id="pContents" placeholder="e.g. documents, shoes, phone" maxlength="60">
+          <label>Size (cm)</label><div class="dims3"><input id="pL" type="number" min="1" max="300" title="length"><span>×</span><input id="pW" type="number" min="1" max="300" title="width"><span>×</span><input id="pH" type="number" min="1" max="300" title="height"></div>
+          <label>Weight (kg)</label><input id="pKg" type="number" min="0.05" max="500" step="0.1">
+          <label>Fragile</label><label class="inline"><input id="pFragile" type="checkbox"> handle with care</label>
+        </div>
+        <div id="pClass" class="card small" style="margin-top:8px"></div>
+        <div id="pErr" class="err"></div>
+        <button id="pNext" class="ghost wide">Continue</button>
+      </div>
+    </div>
+    <div class="acc" data-step="time">
+      <button class="acc-head"><span class="num">4</span><span class="t">Pickup time</span><span class="sum" id="sumTime"></span><span class="chev">▾</span></button>
+      <div class="acc-body">
+        <input id="sendDate" type="date">
+        <div class="slots" id="sendSlots"></div>
+        <div class="muted small" id="slotNote"></div>
+      </div>
+    </div>
+    <div class="acc" data-step="contacts">
+      <button class="acc-head"><span class="num">5</span><span class="t">Contacts</span><span class="sum" id="sumContacts"></span><span class="chev">▾</span></button>
+      <div class="acc-body">
+        <div class="rform">
+          <label>Your name</label><input id="cSenderName" placeholder="Sender's name" autocomplete="name">
+          <label>Your phone</label><input id="cSenderPhone" placeholder="03XX-XXXXXXX" inputmode="tel" autocomplete="tel">
+          <label>Receiver</label><input id="cRecvName" placeholder="Receiver's name">
+          <label>Receiver phone</label><input id="cRecvPhone" placeholder="03XX-XXXXXXX" inputmode="tel">
+        </div>
+        <div class="muted small" style="margin-top:6px">The rider calls these numbers at pickup and delivery.</div>
+        <div id="cErr" class="err"></div>
+        <button id="cNext" class="ghost wide">Continue to review</button>
+      </div>
+    </div>
+
+    <div id="sendQuote"></div>
+    <button id="sendConfirm" class="primary wide" disabled>Confirm booking</button>
+    <div id="sendMsg"></div>
+    </div>
+
+    <div data-subpanel="track" hidden>
+      <p class="muted small">Enter the order number from your booking (for example PK-123456).</p>
+      <div class="row"><input id="trkId" placeholder="PK-123456" autocomplete="off" style="flex:1"><button id="trkGo" class="primary">Track</button></div>
+      <div id="trkResult"></div>
+    </div>
+  </section>
+
+  <!-- ============ WAREHOUSE ============ -->
+  <section data-panel="warehouse">
+    <div class="subtabs" id="whTabs">
+      <button data-sub="pickups" class="on">Pickups</button>
+      <button data-sub="transfers">Transfers</button>
+      <button data-sub="deliveries">Deliveries</button>
+    </div>
+
+    <div data-subpanel="pickups">
+      <label class="lbl">Warehouse</label>
+      <select id="pkWarehouse"></select>
+      <label class="lbl">Date</label>
+      <input id="pkDate" type="date">
+      <div id="pkRounds"></div>
+      <div class="listhead"><span>Pickup requests</span><button id="pkAll" class="link">select all</button></div>
+      <div id="pkList" class="list"></div>
+      <div id="pkLoad"></div>
+      <button id="pkPlan" class="primary wide" disabled>Plan pickup round</button>
+      <div id="pkResult"></div>
+    </div>
+
+    <div data-subpanel="transfers" hidden>
+      <label class="lbl">Warehouse</label>
+      <select id="trWarehouse"></select>
+      <div class="subtabs small" id="trTabs" style="margin-top:10px">
+        <button data-tr="out" class="on">Outgoing</button>
+        <button data-tr="in">Incoming</button>
+        <button data-tr="log">Received log</button>
+      </div>
+      <div data-trpanel="out">
+        <p class="muted small">Parcels collected here that are going to another city. One truck per destination warehouse.</p>
+        <div id="trList" class="list"></div>
+        <div id="trOnRoad"></div>
+      </div>
+      <div data-trpanel="in" hidden>
+        <p class="muted small">Trucks coming to this warehouse. When one arrives, unload it and tick off each parcel against its manifest.</p>
+        <div id="trIncoming" class="list"></div>
+        <div id="trMissing"></div>
+      </div>
+      <div data-trpanel="log" hidden>
+        <div id="trLog" class="list"></div>
+      </div>
+      <div id="trResult"></div>
+    </div>
+
+    <div data-subpanel="riders" hidden>
+      <label class="lbl">Warehouse</label>
+      <select id="rdWarehouse"></select>
+      <div id="rdSummary" class="chips" style="margin-top:10px"></div>
+      <div class="listhead"><span>Riders</span><button id="rdAdd" class="link">＋ add rider</button></div>
+      <div id="rdForm"></div>
+      <div id="rdList" class="list"></div>
+    </div>
+
+    <div data-subpanel="deliveries" hidden>
+      <p class="muted small">Parcels at this warehouse that are addressed to this city: plan the delivery round to the receivers.</p>
+      <label class="lbl">Warehouse</label>
+      <select id="dlWarehouse"></select>
+      <div id="dlRounds"></div>
+      <div class="listhead"><span>Ready for delivery</span><button id="dlAll" class="link">select all</button></div>
+      <div id="dlList" class="list"></div>
+      <div id="dlLoad"></div>
+      <button id="dlPlan" class="primary wide" disabled>Plan delivery round</button>
+      <div id="dlResult"></div>
+    </div>
+  </section>
+
+  <!-- ============ RIDER (the rider's own app) ============ -->
+  <section data-panel="rider">
+    <div class="me">
+      <div class="avatar" id="meIcon">🛵</div>
+      <div class="grow"><select id="meWh" title="warehouse"></select><select id="meRider" title="signed in as"></select></div>
+    </div>
+    <div id="meDuty"></div>
+    <div class="subtabs" id="rdrTabs">
+      <button data-sub="active" class="on">Active round</button>
+      <button data-sub="history">History</button>
+    </div>
+    <div data-subpanel="active"><div id="rdrActive"></div></div>
+    <div data-subpanel="history" hidden><div id="rdrHistory"></div></div>
+  </section>
+
+  <!-- ============ ADMIN ============ -->
+  <section data-panel="admin">
+    <div class="subtabs small" id="adTabs">
+      <button data-sub="fare" class="on">Fare</button>
+      <button data-sub="warehouses">Warehouses</button>
+      <button data-sub="route">Route</button>
+      <button data-sub="compare">Compare</button>
+      <button data-sub="lab">Lab</button>
+    </div>
+
+    <div data-subpanel="fare">
+      <p class="muted">fare = (base + per-km × road km) × size multiplier, rounded to Rs 10</p>
+      <div class="form">
+        <label>Base fare (Rs)</label><input id="fBase" type="number" min="0" step="10">
+        <label>Per km (Rs)</label><input id="fPerKm" type="number" min="0" step="1">
+        <label>✉️ Envelope ×</label><input id="fEnvelope" type="number" min="0" step="0.1">
+        <label>📦 Small box ×</label><input id="fSmall" type="number" min="0" step="0.1">
+        <label>🧳 Large box ×</label><input id="fLarge" type="number" min="0" step="0.1">
+        <label>Pickups per slot</label><input id="fCapacity" type="number" min="1" step="1">
+        <label>Demo clock (× real time)</label><input id="fSpeed" type="number" min="1" max="120" step="1">
+      </div>
+      <div id="fExample" class="card"></div>
+      <button id="fSave" class="primary wide">Save fare settings</button>
+      <hr>
+      <button id="adClearOrders" class="danger wide">Delete all orders</button>
+    </div>
+
+    <div data-subpanel="warehouses" hidden>
+      <p class="muted">Drag a 🏭 marker to move it. Click “Add” then click the map to place a new one.</p>
+      <div class="row"><button id="whAdd" class="ghost">＋ Add warehouse</button><button id="whReset" class="link">reset to defaults</button></div>
+      <div id="whList" class="list"></div>
+    </div>
+
+    <div data-subpanel="route" hidden>
+      <p class="muted">Click the map: 1st click = start, 2nd = end. <b>Shift+click</b> the route to close a road.</p>
+      <div class="row"><select id="rAlgo"><option>dijkstra</option><option>astar</option><option>bidijkstra</option><option>bfs</option></select>
+        <select id="rWeight"><option value="time">Fastest</option><option value="distance">Shortest</option></select></div>
+      <div class="row"><label class="inline"><input id="rAnimate" type="checkbox" checked> animate wave</label>
+        <input id="rDur" type="range" min="1" max="15" value="5"><span id="rDurLabel" class="muted">5 s</span></div>
+      <div class="row"><button id="rRun" class="primary">Run route</button><button id="rReopen" class="ghost">Reopen roads (<span id="rClosed">0</span>)</button><button id="rSave" class="link" disabled>save JSON</button></div>
+      <table id="rStats" class="stats"></table>
+    </div>
+
+    <div data-subpanel="compare" hidden>
+      <p class="muted">All four algorithms on the start and end set in the Route tab.</p>
+      <div class="row"><button id="cRun" class="primary">Compare all</button>
+        <select id="cWeight"><option value="time">Fastest</option><option value="distance">Shortest</option></select></div>
+      <table id="cTable" class="stats"></table>
+    </div>
+
+    <div data-subpanel="lab" hidden>
+      <p class="muted">Every heap push/pop, road check and pseudocode line on the 36-city graph.</p>
+      <div class="row"><select id="labFrom"></select><span>→</span><select id="labTo"></select></div>
+      <div class="row"><select id="labAlgo"><option>dijkstra</option><option>astar</option><option>bidijkstra</option><option>bfs</option></select>
+        <select id="labWeight"><option value="distance">Shortest</option><option value="time">Fastest</option></select>
+        <button id="labRun" class="primary">Run</button></div>
+      <div class="row"><button id="labFirst">⏮</button><button id="labBack">◀</button><button id="labPlay">▶ Play</button><button id="labStep">▶|</button><button id="labLast">⏭</button>
+        <input id="labSpeed" type="range" min="1" max="30" value="6" title="events per second"></div>
+      <div class="mono" id="labPos">no run yet</div>
+      <div class="mono accent" id="labEvent"></div>
+      <h4>Pseudocode</h4><div id="pseudo" class="mono"></div>
+      <h4>Heap (array order; children of i are 2i+1, 2i+2)</h4><div class="heapbox"><table id="heapTable" class="stats"></table></div>
+    </div>
+  </section>
+  <div id="panelErr" class="err"></div>
+</aside>
+
+<!-- Flyout: a group's parcel list, slides out to the right of the panel -->
+<aside id="flyout" hidden></aside>
+
+<!-- Parcel info card (opens when you click a parcel ID or a stop on the map) -->
+<aside id="parcelCard" hidden></aside>
+
+<script src="app.js"></script>
+</body>
+</html>
